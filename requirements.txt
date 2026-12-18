@@ -1,0 +1,10 @@
+fastapi==0.168.3
+pytest==9.2.0
+uagents==0.27.0
+uagents-core==0.4.13
+uvicorn==0.58.0
+aiohttp==3.14.5
+ecdsa==0.19.2
+pydantic==2.14.4
+requests==2.34.2
+starlette==1.11.1

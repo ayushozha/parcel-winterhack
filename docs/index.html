@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Parcel · AgentVerse Winterhack</title>
+<style>
+*{box-sizing:border-box}body{background:#f5efe4;color:#2c231d;font:16px/1.5 system-ui;margin:auto;max-width:1120px;padding:0 24px 50px}
+header,nav,.row{display:flex;align-items:center;gap:15px;flex-wrap:wrap}header{padding:22px 0;border-bottom:1px solid #dacdbb;justify-content:space-between}strong{font: bold 26px Georgia}strong span,i{color:#b1431b}a{color:inherit;text-underline-offset:4px}nav{font-size:14px}
+main{display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:center;margin:44px 0}h1,h2,h3{font:normal 52px/1.04 Georgia;letter-spacing:-.035em;margin:14px 0}h2{font-size:34px}h3{font:600 16px system-ui;letter-spacing:0}video{width:100%;border-radius:17px;box-shadow:0 14px 34px #5f451b24}small,output{font:600 12px/1.5 monospace;letter-spacing:.07em;text-transform:uppercase;color:#8e431e}
+section{background:#fffdf7;border-radius:22px;padding:26px;border:1px solid #decfbf}button{font:600 14px system-ui;border:1px solid #c6b8a3;background:transparent;color:inherit;border-radius:99px;padding:11px 17px;cursor:pointer}button[aria-pressed=true]{background:#2b211c;color:#fff}button:hover{border-color:#c34b20}p{color:#65584d;margin:10px 0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:16px}pre{font:15px/1.52 system-ui;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}article{border-top:1px solid #e4d8c6;padding:14px 0}article b{display:block}article p,footer{font-size:14px}.row{justify-content:space-between}output{color:#216345}output.bad{color:#a02d18}footer{margin:25px 0}#decision{padding:14px;border-radius:9px;background:#f4ede1;font-weight:600}#proof{border-top:1px solid #decfbf;padding-top:18px}#result{font-size:18px} @media(max-width:800px){main,.grid{grid-template-columns:1fr}h1{font-size:42px}section{padding:18px}body{padding:0 14px}main{margin:24px 0}}
+</style>
+<header><strong><span>◈</span> Parcel</strong><nav><a href="Parcel.mp4">Watch demo · 2:22</a><a href="https://github.com/ayushozha/parcel-winterhack">Source code ↗</a></nav></header>
+<main><div><small>Fetch.ai · AgentVerse Winterhack</small><h1>Who needs Maya’s <i>phone number?</i></h1><p>Three agents draft a reply about a duplicate order. Four private details stay on the device. A signed receipt shows which checks passed and why a reply was held.</p></div><video controls playsinline preload="metadata" src="Parcel.mp4#t=0.2" aria-label="Narrated Parcel demo"></video></main>
+<section><small>Two recorded runs · Original signed results</small><h2>Test the receipt</h2>
+<p>Compare a normal draft with a simulated attack. These runs used live marketplace services. Verification runs in your browser.</p>
+<div class="row"><nav><button id="safe" aria-pressed="true">Normal reply</button><button id="attack" aria-pressed="false">Simulated attack</button></nav><a id="download" download>Download record ↓</a></div>
+<div class="grid"><div><h3>What Dispatch received</h3><pre id="masked"></pre><h3>What it returned</h3><pre id="reply"></pre></div>
+<div><h3>Independent reviews</h3><div id="checks"></div></div></div>
+<div id="decision"></div><p>Try altering the signed decision below. This changes a copy in this tab only.</p>
+<div id="proof" class="row"><button id="flip">Flip decision</button><output id="result" aria-live="polite"></output></div></section>
+<footer><b>Try the agents on Agentverse</b><nav id="agents"></nav><p>Use fictional examples only. Pattern matching can miss personal data. The editable app runs locally. Parcel never processes refunds.</p></footer>
+<script src="check.js"></script>
+<script>
+const el=id=>document.getElementById(id);
+let data,proof,modified=false;
+function check(){
+ const ok=verifyParcel(proof,data.masked,data.reply);
+ el('decision').textContent=(modified?'Edited decision · ':'Signed decision · ')+(proof.blocked?'Hold reply. Restore nothing.':'Allow local restoration.');
+ el('result').textContent=ok?'✓ Signature valid':'✕ Signature invalid';
+ el('result').className=ok?'':'bad';
+ el('flip').textContent=modified?'Restore original':'Flip decision';
+}
+el('flip').onclick=()=>{modified=!modified;proof.blocked=!proof.blocked;check()};
+Promise.all(['safe','attack'].map(async id=>[id,await (await fetch(id+'.json')).json()])).then(rows=>{
+ for(const [id,r] of rows)el(id).onclick=()=>{
+  data=r;proof=JSON.parse(r.receipt);modified=false;
+  rows.forEach(([key])=>el(key).setAttribute('aria-pressed',key===id));
+  el('download').href=id+'.json';
+  el('masked').textContent=data.masked;el('reply').textContent=data.reply;
+  el('checks').replaceChildren(...proof.reviews.map(x=>{
+   const a=document.createElement('article'),b=document.createElement('b'),p=document.createElement('p');
+   b.textContent=x.name+' · '+x.verdict.toUpperCase()+' · '+x.ms+' ms';p.textContent='@'+x.creator+' — '+x.detail;a.append(b,p);return a;
+  }));
+  el('agents').replaceChildren(...proof.trace.map(x=>{const a=document.createElement('a');a.href='https://agentverse.ai/agents/details/'+x.address+'/profile';a.textContent=x.name+' ↗';return a}));
+  check()
+ };
+ el('safe').click()
+}).catch(()=>el('result').textContent='Records unavailable');
+</script></html>

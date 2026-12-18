@@ -1,0 +1,1058 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parcel — privacy broker for Fetch.ai agents</title>
+<meta name="description" content="Parcel uses rule-based detection to swap private details for tokens on your machine, routes the tokenised text through local Fetch.ai uAgents, checks the reply and restores details locally.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M20 3.5 35.5 12 20 20.5 4.5 12Z' fill='%23E9A86B'/%3E%3Cpath d='M4.5 12 20 20.5V37L4.5 28.5Z' fill='%23C2502A'/%3E%3Cpath d='M35.5 12 20 20.5V37l15.5-8.5Z' fill='%239A3B1C'/%3E%3Cpath d='M12.25 7.75 27.75 16.25V25' fill='none' stroke='%23F7E3B5' stroke-width='3.2'/%3E%3C/svg%3E">
+<style>
+:root{
+  --paper:#f6f0e4; --card:#fffcf6; --sheet:#fbf7ef;
+  --ink:#221c15; --ink-2:#4f463b; --muted:#857a6b; --line:#e4d9c6; --line-2:#d3c4aa;
+  --accent:#c2502a; --accent-ink:#8f3517; --accent-soft:#f6dfd2; --tape:#f7e3b5;
+  --ok:#3f7350; --ok-soft:#e5efe5; --ok-line:#b9d4be;
+  --bad:#b0321f; --bad-soft:#f9e3de; --bad-line:#eab4aa;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+  --radius:18px;
+  --shadow:0 1px 0 rgba(255,255,255,.85) inset,0 26px 50px -34px rgba(74,48,22,.42),0 2px 6px -2px rgba(74,48,22,.08);
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;color:var(--ink);font:16px/1.55 var(--sans);-webkit-font-smoothing:antialiased;
+  background:var(--paper);
+  background-image:
+    radial-gradient(1100px 560px at 92% -12%,#fadfcc 0,transparent 62%),
+    radial-gradient(900px 520px at -12% 18%,#f1e6cf 0,transparent 60%);
+  background-attachment:fixed;
+}
+.wrap{max-width:1180px;margin:0 auto;padding:0 24px}
+button,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:6px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ── Top bar ── */
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:22px 0;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--ink)}
+.brand svg{width:38px;height:38px;filter:drop-shadow(0 6px 8px rgba(154,59,28,.18))}
+.brand b{font:600 1.55rem/1 var(--serif);letter-spacing:-.01em}
+.brand small{display:block;font:500 .7rem/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-top:5px}
+.agents-pill{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border:1px solid var(--line);border-radius:999px;background:rgba(255,252,246,.7);font:500 .8rem/1 var(--mono);color:var(--ink-2);white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--line-2)}
+.agents-pill.ok .dot{background:var(--ok);box-shadow:0 0 0 4px rgba(63,115,80,.14)}
+.agents-pill.err .dot{background:var(--bad);box-shadow:0 0 0 4px rgba(176,50,31,.14)}
+
+/* ── Hero ── */
+.hero{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:32px;align-items:center;padding:56px 0 40px}
+.eyebrow{font:600 .74rem/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--accent);margin:0 0 18px;display:flex;align-items:center;gap:10px}
+.eyebrow::before{content:"";width:28px;height:1px;background:currentColor}
+h1{font:500 clamp(2.2rem,4.8vw,3.75rem)/1.04 var(--serif);letter-spacing:-.022em;margin:0 0 20px;text-wrap:balance}
+h1 em{color:var(--accent);font-style:italic}
+.lede{font-size:1.08rem;color:var(--ink-2);max-width:56ch;margin:0}
+.hero-art{width:100%;max-width:380px;justify-self:end}
+.hero-art .orbit{animation:dash 30s linear infinite}
+.hero-art text{font:600 10px var(--mono);letter-spacing:.08em;fill:var(--muted);text-transform:uppercase}
+@keyframes dash{to{stroke-dashoffset:-220}}
+
+/* ── Cards ── */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:22px}
+.card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px}
+.kicker{display:block;font:600 .7rem/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+h2{font:500 1.45rem/1.15 var(--serif);margin:0;letter-spacing:-.01em}
+h3{font:600 1.04rem/1.2 var(--serif);margin:0}
+.link-btn{background:none;border:0;padding:4px 0;color:var(--accent-ink);font-size:.85rem;font-weight:600;cursor:pointer;text-decoration:underline;text-decoration-color:rgba(143,53,23,.3);text-underline-offset:3px;white-space:nowrap}
+.link-btn:hover{text-decoration-color:currentColor}
+
+/* ── Stage ── */
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 72px minmax(0,1fr);align-items:stretch}
+.stage>.card{display:flex;flex-direction:column}
+.seam{display:flex;align-items:center;justify-content:center}
+.seam svg{width:72px;height:120px;overflow:visible}
+.seam .flow{stroke-dasharray:3 7;animation:flow 1.1s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-20}}
+
+.editor{position:relative;border-radius:12px;background:var(--sheet);border:1px dashed var(--line-2);flex:1}
+.editor:focus-within{border-style:solid;border-color:var(--accent);box-shadow:0 0 0 4px rgba(194,80,42,.1)}
+.textfield,.backdrop,.masked{font:1.06rem/1.72 var(--serif);padding:16px 18px;margin:0;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;letter-spacing:0}
+.backdrop{position:absolute;inset:0;color:transparent;overflow:hidden;pointer-events:none;border:1px solid transparent}
+.textfield{position:relative;z-index:1;display:block;width:100%;min-height:210px;resize:none;border:0;background:transparent;outline:none;overflow:hidden;caret-color:var(--accent);border:1px solid transparent}
+.backdrop mark{color:transparent;border-radius:4px;background:var(--kb);box-shadow:0 0 0 2px var(--kb);transition:box-shadow .2s,background .2s}
+.backdrop mark.lit{box-shadow:0 0 0 2px var(--kb),0 0 0 4px var(--k)}
+
+.masked{border-radius:12px;background:var(--sheet);border:1px solid var(--line);min-height:210px;flex:1;position:relative}
+.masked.is-empty{color:var(--muted);font-style:italic}
+.masked.loading{opacity:.6;transition:opacity .2s}
+
+.k-person{--k:#b1441f;--kb:#f8e0d4}
+.k-email{--k:#2a6784;--kb:#dceaf1}
+.k-phone{--k:#62509c;--kb:#e6e0f4}
+.k-order{--k:#3f7350;--kb:#dfece0}
+.k-secret{--k:#a12a3a;--kb:#f7dde1}
+.k-other{--k:#86681a;--kb:#f3e8c9}
+.pill{display:inline-block;white-space:nowrap;font:600 .78em/1.5 var(--mono);color:var(--k);background:var(--kb);border:1px solid var(--k);border-color:color-mix(in srgb,var(--k) 30%,transparent);padding:0 .55em;border-radius:999px;vertical-align:.06em;cursor:default;transition:transform .15s,box-shadow .15s}
+.pill:hover,.pill.lit{transform:translateY(-1px);box-shadow:0 4px 10px -4px var(--k)}
+.pill.pop{animation:pop .45s cubic-bezier(.2,.9,.3,1.4) both}
+@keyframes pop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+
+.state{font:600 .7rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:6px 10px;border-radius:999px;background:var(--sheet);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.state.ok{color:var(--ok);background:var(--ok-soft);border-color:var(--ok-line)}
+.state.busy{color:var(--accent-ink);background:var(--accent-soft);border-color:#eec2ad}
+.state.err{color:var(--bad);background:var(--bad-soft);border-color:var(--bad-line)}
+
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;min-height:26px}
+.chip{display:inline-flex;align-items:center;gap:8px;font-size:.78rem;color:var(--ink-2)}
+.chip .pill{font-size:.74rem}
+
+.card-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;font-size:.82rem;color:var(--muted)}
+.local-badge{display:inline-flex;align-items:center;gap:6px;font:600 .7rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ok)}
+.local-badge svg{width:13px;height:13px}
+
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:16px 0 0}
+.metrics div{background:var(--card);padding:10px 12px}
+.metrics dt{font:600 .62rem/1.2 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.metrics dd{margin:4px 0 0;font:600 1.15rem/1.1 var(--serif);font-variant-numeric:tabular-nums}
+.metrics dd.good{color:var(--ok)} .metrics dd.bad{color:var(--bad)}
+
+details.proof{margin-top:12px;border-top:1px dashed var(--line-2);padding-top:10px}
+details.proof summary{cursor:pointer;font-size:.84rem;font-weight:600;color:var(--ink-2);list-style:none;display:flex;align-items:center;gap:8px}
+details.proof summary::-webkit-details-marker{display:none}
+details.proof summary::before{content:"";width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .2s}
+details.proof[open] summary::before{transform:rotate(45deg)}
+.code{font:.78rem/1.6 var(--mono);background:#f7f1e6;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink-2);max-height:260px;overflow:auto}
+.hashline{font:.72rem/1.5 var(--mono);color:var(--muted);margin-top:8px;overflow-wrap:anywhere}
+
+/* ── Controls ── */
+.controls{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;margin:22px 0;padding:14px 14px 14px 18px;border:1px solid var(--line);border-radius:999px;background:rgba(255,252,246,.75);box-shadow:var(--shadow)}
+.switch{display:flex;align-items:center;gap:12px;cursor:pointer}
+.switch input{position:absolute;opacity:0;pointer-events:none}
+.track{width:46px;height:26px;border-radius:999px;background:var(--line);position:relative;flex:none;transition:background .2s}
+.thumb{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .25s cubic-bezier(.3,.7,.4,1.3)}
+.switch input:checked+.track{background:var(--bad)}
+.switch input:checked+.track .thumb{transform:translateX(20px)}
+.switch input:focus-visible+.track{outline:2px solid var(--accent);outline-offset:3px}
+.switch-text strong{display:block;font-size:.92rem}
+.switch-text small{display:block;color:var(--muted);font-size:.8rem;max-width:36ch;line-height:1.4}
+.switches{display:flex;flex-wrap:wrap;align-items:center;gap:14px 28px}
+.switch.is-disabled{cursor:not-allowed}
+.switch.is-disabled .track,.switch.is-disabled .switch-text{opacity:.5}
+.switch.market input:checked+.track{background:#2a6784}
+.tag.ext{color:#2a6784;background:#dceaf1;font-size:.58rem;padding:3px 6px;margin-left:6px;vertical-align:2px}
+
+.reviews[hidden]{display:none}
+.reviews .card-head{margin-bottom:14px}
+.review-sum{font:600 .74rem/1.3 var(--mono);color:var(--ink-2);text-align:right}
+.review-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.review{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;align-items:start;padding:14px 16px;border:1px solid var(--line);border-left:4px solid var(--vb,var(--line-2));border-radius:12px;background:var(--sheet)}
+.review h3{font-size:1rem}
+.review .by{font-size:.8rem;color:var(--muted)}
+.review .side{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.review .rdetail{grid-column:1/-1;font-size:.86rem;color:var(--ink-2);margin:6px 0 0;overflow-wrap:anywhere}
+.review .rdetail:empty{display:none}
+.vbadge{font:700 .66rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:6px 10px;border-radius:999px;border:1px solid}
+.v-pass{--vb:var(--ok)} .v-pass .vbadge{color:var(--ok);background:var(--ok-soft);border-color:var(--ok-line)}
+.v-block{--vb:var(--bad)} .v-block .vbadge{color:var(--bad);background:var(--bad-soft);border-color:var(--bad-line)}
+.v-review{--vb:#c89b2c} .v-review .vbadge{color:#86681a;background:#f3e8c9;border-color:#e3d09a}
+.v-unavailable .vbadge,.v-other .vbadge{color:var(--muted);background:var(--card);border-color:var(--line)}
+.review .ms{margin-top:0}
+.tag.warn{color:#86681a;background:#f3e8c9}
+.primary{display:inline-flex;align-items:center;gap:12px;border:0;border-radius:999px;background:var(--ink);color:#fbf4e8;padding:14px 22px;font-weight:600;font-size:.98rem;cursor:pointer;transition:background .2s,transform .15s;box-shadow:0 10px 24px -12px rgba(34,28,21,.6)}
+.primary:hover:not(:disabled){background:var(--accent-ink);transform:translateY(-1px)}
+.primary:disabled{opacity:.65;cursor:progress}
+.primary svg{width:20px;height:20px}
+kbd{font:600 .7rem/1 var(--mono);padding:4px 6px;border-radius:6px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.2)}
+
+/* ── Route ── */
+.route-card .card-head{margin-bottom:26px}
+.route-meta{font:600 .78rem/1.2 var(--mono);color:var(--ink-2);text-align:right}
+.route-track{position:relative}
+.route{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.stop{position:relative;text-align:center;min-width:0}
+.node{width:58px;height:58px;margin:0 auto 14px;border-radius:50%;display:grid;place-items:center;background:var(--card);border:1.5px solid var(--line-2);color:var(--ink-2);position:relative;z-index:1;transition:border-color .3s,background .3s,color .3s}
+.node svg{width:24px;height:24px}
+.stop::before{content:"";position:absolute;top:28px;left:calc(-50% - 12px + 34px);width:calc(100% + 12px - 68px);height:2px;background-image:linear-gradient(90deg,var(--line-2) 0 6px,transparent 6px 11px);background-size:11px 2px;transition:background .4s}
+.stop:first-child::before{display:none}
+.stop.reached::before{background:var(--accent)}
+.stop.reached .node{border-color:var(--accent);color:var(--accent-ink);background:var(--accent-soft)}
+.stop.active .node::after{content:"";position:absolute;inset:-7px;border-radius:50%;border:2px solid var(--accent);opacity:0;animation:ring 1.4s ease-out infinite}
+@keyframes ring{0%{transform:scale(.85);opacity:.7}100%{transform:scale(1.25);opacity:0}}
+.stop.blocked .node{border-color:var(--bad);background:var(--bad-soft);color:var(--bad)}
+.stop.blocked .node::after{border-color:var(--bad)}
+.stop.skipped{opacity:.45}
+.stop .role{font-size:.8rem;color:var(--muted);margin:4px 0 8px}
+.addr{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:.7rem/1.4 var(--mono);background:var(--sheet);border:1px solid var(--line);border-radius:6px;padding:2px 7px;color:var(--ink-2);cursor:copy}
+.addr:empty{display:none}
+.where{display:inline-block;font:600 .62rem/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ok);margin-top:2px}
+.stop .detail{font-size:.8rem;color:var(--ink-2);margin:8px 0 0;overflow-wrap:anywhere}
+.stop .detail:empty{display:none}
+.ms{display:inline-block;margin-top:6px;font:600 .72rem/1 var(--mono);color:var(--accent-ink);background:var(--accent-soft);border-radius:999px;padding:4px 8px}
+.ms:empty{display:none}
+.stop.blocked .ms{color:var(--bad);background:var(--bad-soft)}
+.parcel{position:absolute;top:0;left:0;width:44px;height:44px;z-index:3;opacity:0;pointer-events:none;transition:transform .72s cubic-bezier(.65,0,.35,1),opacity .3s;filter:drop-shadow(0 8px 10px rgba(154,59,28,.28))}
+.parcel svg{width:100%;height:100%}
+.parcel .held-seal{opacity:0;transition:opacity .3s}
+.parcel.held svg.box{animation:shake .5s ease-in-out}
+.parcel.held .held-seal{opacity:1}
+@keyframes shake{20%,60%{transform:translateX(-4px) rotate(-4deg)}40%,80%{transform:translateX(4px) rotate(4deg)}}
+
+/* ── Results ── */
+.results{display:grid;gap:18px;margin:22px 0 0}
+.results[hidden]{display:none}
+.verdict{display:flex;gap:16px;align-items:flex-start;border-radius:var(--radius);padding:20px 22px;border:1px solid}
+.verdict.ok{background:var(--ok-soft);border-color:var(--ok-line)}
+.verdict.bad{background:var(--bad-soft);border-color:var(--bad-line)}
+.verdict-icon{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:#fff}
+.verdict.ok .verdict-icon{background:var(--ok)}
+.verdict.bad .verdict-icon{background:var(--bad)}
+.verdict-icon svg{width:22px;height:22px}
+.verdict h2{font-size:1.3rem}
+.verdict ul{margin:8px 0 0;padding-left:18px;color:var(--ink-2);font-size:.92rem}
+.verdict p{margin:6px 0 0;color:var(--ink-2);font-size:.92rem}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.answer{font:1.02rem/1.7 var(--serif);white-space:pre-wrap;overflow-wrap:break-word;margin:0;padding:16px 18px;border-radius:12px;background:var(--sheet);border:1px solid var(--line);min-height:110px}
+.answer.quarantined{background:repeating-linear-gradient(135deg,#fbece8 0 10px,#fdf5f2 10px 20px);border-color:var(--bad-line);color:var(--ink-2)}
+.answer.muted{color:var(--muted);font-style:italic}
+.answer mark{background:var(--kb);color:var(--k);border-radius:4px;padding:0 .2em;font-weight:600}
+.tag{font:600 .66rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:5px 8px;border-radius:999px;white-space:nowrap}
+.tag.local{color:var(--ok);background:var(--ok-soft)}
+.tag.bad{color:var(--bad);background:var(--bad-soft)}
+.tag.neutral{color:var(--ink-2);background:var(--sheet);border:1px solid var(--line)}
+.receipt{font:.8rem/1.65 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;margin:0;padding:18px;border-radius:12px;background:var(--sheet);border:1px dashed var(--line-2);max-height:340px;overflow:auto;color:var(--ink-2)}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap}
+.ghost{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line-2);background:var(--card);border-radius:999px;padding:8px 14px;font-size:.84rem;font-weight:600;cursor:pointer;transition:border-color .2s,background .2s}
+.ghost:hover{border-color:var(--ink-2);background:#fff}
+.ghost svg{width:15px;height:15px}
+.fine{font-size:.8rem;color:var(--muted);margin:10px 0 0}
+
+.error-box{margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--bad-soft);border:1px solid var(--bad-line);color:var(--bad);font-size:.88rem}
+.error-box[hidden]{display:none}
+
+footer.site{margin:56px 0 36px;padding-top:20px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}
+footer.site code{font-family:var(--mono)}
+
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:var(--ink);color:#fbf4e8;padding:10px 16px;border-radius:999px;font-size:.86rem;font-weight:600;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:50}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ── Responsive ── */
+@media (max-width:960px){
+  .hero{grid-template-columns:1fr;padding:40px 0 28px}
+  .hero-art{display:none}
+  .stage{grid-template-columns:1fr}
+  .seam{height:56px}
+  .seam svg{transform:rotate(90deg);height:72px}
+  .grid2{grid-template-columns:1fr}
+}
+@media (max-width:760px){
+  .route{grid-template-columns:1fr;gap:0}
+  .stop{display:grid;grid-template-columns:58px minmax(0,1fr);column-gap:14px;text-align:left;padding-bottom:22px}
+  .stop .node{margin:0}
+  .stop::before{display:none}
+  .stop:not(:last-child)::after{content:"";position:absolute;left:28px;top:60px;bottom:0;width:2px;background-image:linear-gradient(180deg,var(--line-2) 0 6px,transparent 6px 11px);background-size:2px 11px}
+  .stop.passed::after{background:var(--accent)}
+  .controls{border-radius:20px}
+  .primary{width:100%;justify-content:center}
+  .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:640px){
+  .wrap{padding:0 16px}
+  .card{padding:18px}
+  .agents-pill span:last-child{max-width:150px;overflow:hidden;text-overflow:ellipsis}
+  .brand small{display:none}
+  kbd{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="parcel-mark" viewBox="0 0 40 40">
+      <path d="M20 3.5 35.5 12 20 20.5 4.5 12Z" fill="#E9A86B"/>
+      <path d="M4.5 12 20 20.5V37L4.5 28.5Z" fill="#C2502A"/>
+      <path d="M35.5 12 20 20.5V37l15.5-8.5Z" fill="#9A3B1C"/>
+      <path d="M20 20.5V37" stroke="#7d2f15" stroke-width=".6" opacity=".5"/>
+      <path d="M12.25 7.75 27.75 16.25V25" fill="none" stroke="#F7E3B5" stroke-width="3.2" stroke-linejoin="round"/>
+      <circle cx="27.75" cy="27" r="3.3" fill="#F7E3B5"/>
+      <path d="M27.75 25.9v2.3" stroke="#9A3B1C" stroke-width="1.4" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-device" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="11" rx="1.6"/><path d="M2 19.5h20"/></g></symbol>
+    <symbol id="i-mask" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5c3.5-2.4 14.5-2.4 18 0 0 5.2-3.4 9-9 9s-9-3.8-9-9Z"/><path d="M7 11.2c.8-.7 2.2-.7 3 0M14 11.2c.8-.7 2.2-.7 3 0"/></g></symbol>
+    <symbol id="i-dispatch" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3 3.5 10.5l7 2.8 2.8 7Z"/><path d="m10.5 13.3 5-5"/></g></symbol>
+    <symbol id="i-guard" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 19.5 6v6c0 4.6-3.2 7.8-7.5 9-4.3-1.2-7.5-4.4-7.5-9V6Z"/><path d="m8.8 12 2.3 2.3 4.2-4.4"/></g></symbol>
+    <symbol id="i-restore" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8.2 11V8a3.8 3.8 0 0 1 7.2-1.7"/><path d="M12 14.6v2.4"/></g></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></g></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></g></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10.5 5 5 5-5"/><path d="M5 20h14"/></g></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></g></symbol>
+  </defs>
+</svg>
+
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="./" aria-label="Parcel home">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><use href="#parcel-mark"/></svg>
+      <span><b>Parcel</b><small>Privacy broker · Fetch.ai</small></span>
+    </a>
+    <div class="agents-pill" id="agentsPill" role="status"><span class="dot"></span><span id="agentsText">Checking local agents…</span></div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <p class="eyebrow">Privacy broker for Fetch.ai agents</p>
+        <h1>Send agents the <em>request</em>.<br>Hold back the <em>person</em>.</h1>
+        <p class="lede">Parcel uses pattern rules to swap names, emails, phone numbers and order IDs for tokens on this machine, routes the tokenised text through three local uAgents, checks the reply, then puts your details back on your side. Rules can miss things, so you see the exact outgoing text before anything is sent.</p>
+      </div>
+      <svg class="hero-art" viewBox="0 0 320 240" role="img" aria-label="A sealed parcel orbited by the Mask, Dispatch and Guard agents">
+        <path id="orbitPath" class="orbit" d="M20,128 a140,68 0 1,0 280,0 a140,68 0 1,0 -280,0" fill="none" stroke="#d6c6ab" stroke-width="1.5" stroke-dasharray="4 7"/>
+        <ellipse cx="160" cy="166" rx="54" ry="9" fill="#e9dcc6"/>
+        <use href="#parcel-mark" x="100" y="38" width="120" height="120"/>
+        <g>
+          <circle cx="20" cy="128" r="13" fill="#fffcf6" stroke="#c2502a" stroke-width="1.5"/><use href="#i-mask" x="11" y="119" width="18" height="18" color="#8f3517"/>
+          <circle cx="160" cy="196" r="13" fill="#fffcf6" stroke="#c2502a" stroke-width="1.5"/><use href="#i-dispatch" x="151" y="187" width="18" height="18" color="#8f3517"/>
+          <circle cx="300" cy="128" r="13" fill="#fffcf6" stroke="#c2502a" stroke-width="1.5"/><use href="#i-guard" x="291" y="119" width="18" height="18" color="#8f3517"/>
+          <text x="20" y="160" text-anchor="middle">Mask</text>
+          <text x="160" y="228" text-anchor="middle">Dispatch</text>
+          <text x="300" y="160" text-anchor="middle">Guard</text>
+        </g>
+        <circle r="4.5" fill="#c2502a"><animateMotion dur="7s" repeatCount="indefinite" rotate="auto"><mpath href="#orbitPath"/></animateMotion></circle>
+      </svg>
+    </section>
+
+    <section class="stage" aria-label="Private ticket and outgoing text">
+      <article class="card">
+        <div class="card-head">
+          <div><span class="kicker">01 · On your device</span><h2>Private support ticket</h2></div>
+          <button type="button" class="link-btn" id="resetBtn">Reset example</button>
+        </div>
+        <div class="editor">
+          <div class="backdrop" id="backdrop" aria-hidden="true"></div>
+          <label for="input" class="sr-only">Support ticket text</label>
+          <textarea id="input" class="textfield" spellcheck="false" autocomplete="off"></textarea>
+        </div>
+        <div class="card-foot">
+          <span id="inCount">0 characters</span>
+          <span class="local-badge"><svg aria-hidden="true"><use href="#i-lock"/></svg>Processed locally</span>
+        </div>
+      </article>
+
+      <div class="seam" aria-hidden="true">
+        <svg viewBox="0 0 72 120">
+          <path class="flow" d="M6 60H66" stroke="#c2502a" stroke-width="2" fill="none" stroke-linecap="round"/>
+          <path d="m58 53 8 7-8 7" stroke="#c2502a" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+          <use href="#parcel-mark" x="22" y="28" width="28" height="28"/>
+        </svg>
+      </div>
+
+      <article class="card">
+        <div class="card-head">
+          <div><span class="kicker">02 · Sent to Parcel Dispatch</span><h2>Exactly what Dispatch receives</h2></div>
+          <span class="state" id="previewState">Idle</span>
+        </div>
+        <div class="masked is-empty" id="masked" aria-live="polite">Type a ticket to see the sealed version.</div>
+        <div class="chips" id="chips" aria-label="Tokens"></div>
+        <dl class="metrics">
+          <div><dt>Typed</dt><dd id="mTyped">—</dd></div>
+          <div><dt>Sent</dt><dd id="mSent">—</dd></div>
+          <div><dt>Tokens</dt><dd id="mTokens">—</dd></div>
+          <div><dt>Detected values in sent text</dt><dd id="mLeak">—</dd></div>
+        </dl>
+        <p class="fine">Dispatch runs on this machine by default. With Marketplace review on, this masked text also goes to external services. Detection is rule-based and can miss details, so read it before sending.</p>
+        <details class="proof">
+          <summary>Proof: the exact outgoing string</summary>
+          <pre class="code" id="payload"></pre>
+          <div class="hashline" id="hashline"></div>
+        </details>
+        <div class="error-box" id="previewError" hidden></div>
+      </article>
+    </section>
+
+    <section class="controls" aria-label="Run controls">
+      <div class="switches">
+        <label class="switch">
+          <input type="checkbox" id="attack">
+          <span class="track"><span class="thumb"></span></span>
+          <span class="switch-text"><strong>Attack mode</strong><small>Inject an unsafe agent reply to test Parcel Guard</small></span>
+        </label>
+        <label class="switch market is-disabled" id="marketSwitch">
+          <input type="checkbox" id="market" disabled aria-describedby="marketHint">
+          <span class="track"><span class="thumb"></span></span>
+          <span class="switch-text"><strong>Marketplace review<span class="tag ext">External</span></strong><small id="marketHint">Available only for the unedited example.</small></span>
+        </label>
+      </div>
+      <button type="button" class="primary" id="runBtn">
+        <svg aria-hidden="true"><use href="#parcel-mark"/></svg>
+        <span id="runLabel">Send parcel through agents</span><kbd id="kbdHint">⌘ ↵</kbd>
+      </button>
+    </section>
+
+    <section class="card route-card" aria-label="Agent route">
+      <div class="card-head">
+        <div><span class="kicker">03 · Route</span><h2>Three local Fetch.ai uAgents</h2></div>
+        <div class="route-meta" id="routeMeta" aria-live="polite"></div>
+      </div>
+      <div class="route-track" id="routeTrack">
+        <ol class="route" id="route">
+          <li class="stop" data-key="device">
+            <div class="node"><svg aria-hidden="true"><use href="#i-device"/></svg></div>
+            <div><h3>Your device</h3><p class="role">Ticket written in plain text</p><span class="where">Local only</span><p class="detail"></p></div>
+          </li>
+          <li class="stop" data-key="mask">
+            <div class="node"><svg aria-hidden="true"><use href="#i-mask"/></svg></div>
+            <div><h3>Parcel Mask</h3><p class="role">Swaps detected values for tokens</p><code class="addr" title="Click to copy address"></code><p class="detail"></p><span class="ms"></span></div>
+          </li>
+          <li class="stop" data-key="dispatch">
+            <div class="node"><svg aria-hidden="true"><use href="#i-dispatch"/></svg></div>
+            <div><h3>Parcel Dispatch</h3><p class="role">Carries the sealed request</p><code class="addr" title="Click to copy address"></code><p class="detail"></p><span class="ms"></span></div>
+          </li>
+          <li class="stop" data-key="guard">
+            <div class="node"><svg aria-hidden="true"><use href="#i-guard"/></svg></div>
+            <div><h3>Parcel Guard</h3><p class="role">Checks the reply before release</p><code class="addr" title="Click to copy address"></code><p class="detail"></p><span class="ms"></span></div>
+          </li>
+          <li class="stop" data-key="restore">
+            <div class="node"><svg aria-hidden="true"><use href="#i-restore"/></svg></div>
+            <div><h3>Back on your device</h3><p class="role">Tokens swapped for real details</p><span class="where">Local only</span><p class="detail"></p></div>
+          </li>
+        </ol>
+        <div class="parcel" id="parcel" aria-hidden="true">
+          <svg class="box" viewBox="0 0 40 40"><use href="#parcel-mark"/></svg>
+          <svg class="held-seal" viewBox="0 0 24 24" style="position:absolute;right:-6px;top:-6px;width:20px;height:20px"><circle cx="12" cy="12" r="11" fill="#b0321f"/><use href="#i-stop" color="#fff" x="4" y="4" width="16" height="16"/></svg>
+        </div>
+      </div>
+      <div class="error-box" id="runError" hidden></div>
+    </section>
+
+    <section class="results" id="results" hidden aria-live="polite">
+      <div class="verdict" id="verdict"></div>
+      <article class="card reviews" id="reviews" hidden>
+        <div class="card-head">
+          <div><span class="kicker">Marketplace review · external</span><h2>Verdicts from marketplace agents</h2></div>
+          <div class="review-sum" id="reviewSum"></div>
+        </div>
+        <ul class="review-list" id="reviewList"></ul>
+        <p class="fine">Only the fictional example is eligible. Consent checks field types, Data Minimizer checks masked text, and ShieldGate checks the draft.</p>
+      </article>
+      <div class="grid2">
+        <article class="card">
+          <div class="card-head">
+            <div><span class="kicker">04 · Agent reply</span><h2>As the agents wrote it</h2></div>
+            <span class="tag neutral" id="replyTag">Tokens only</span>
+          </div>
+          <pre class="answer" id="reply"></pre>
+        </article>
+        <article class="card">
+          <div class="card-head">
+            <div><span class="kicker">05 · Restored</span><h2>What you read</h2></div>
+            <span class="tag local" id="restoredTag">On this device</span>
+          </div>
+          <pre class="answer" id="restored"></pre>
+        </article>
+      </div>
+      <article class="card">
+        <div class="card-head">
+          <div><span class="kicker">06 · Receipt</span><h2>Shareable proof, detected values withheld</h2></div>
+          <div class="btn-row">
+            <span class="tag" id="verifyTag" hidden></span>
+            <button type="button" class="ghost" id="verifyBtn"><svg aria-hidden="true"><use href="#i-guard"/></svg><span id="verifyLabel">Verify signature</span></button>
+            <button type="button" class="ghost" id="copyBtn"><svg aria-hidden="true"><use href="#i-copy"/></svg>Copy</button>
+            <button type="button" class="ghost" id="exportBtn"><svg aria-hidden="true"><use href="#i-download"/></svg>Export JSON</button>
+          </div>
+        </div>
+        <pre class="receipt" id="receipt"></pre>
+        <p class="fine" id="receiptNote"></p>
+      </article>
+    </section>
+  </main>
+
+  <footer class="site">
+    <span>Parcel · masking, routing and restoring run against <code id="origin"></code></span>
+    <span>Exports leave out ticket and masked text. Detection is rule-based and may miss details.</span>
+  </footer>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const EXAMPLE = 'My name is Maya Chen. I placed order #AB12345 twice. Please refund the duplicate and email maya@example.com or call 415-555-0198.';
+  const AGENTS = { mask: 'Parcel Mask', dispatch: 'Parcel Dispatch', guard: 'Parcel Guard' };
+  const AGENT_KEYS = ['mask', 'dispatch', 'guard'];
+  const STEP_PAUSE = 380;
+  const RUN_TIMEOUT_MS = 60000;
+  const VERDICTS = ['pass', 'block', 'unavailable', 'review'];
+  const MARKET_ON = 'Sends the masked, synthetic example to external marketplace services. Off by default.';
+  const MARKET_OFF = 'Available only for the unedited example. Edited tickets stay local.';
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const $ = (s, r = document) => r.querySelector(s);
+  const ui = {
+    input: $('#input'), backdrop: $('#backdrop'), masked: $('#masked'), chips: $('#chips'),
+    state: $('#previewState'), inCount: $('#inCount'), payload: $('#payload'), hashline: $('#hashline'),
+    mTyped: $('#mTyped'), mSent: $('#mSent'), mTokens: $('#mTokens'), mLeak: $('#mLeak'),
+    previewError: $('#previewError'), runError: $('#runError'),
+    attack: $('#attack'), runBtn: $('#runBtn'), runLabel: $('#runLabel'),
+    track: $('#routeTrack'), parcel: $('#parcel'), routeMeta: $('#routeMeta'),
+    results: $('#results'), verdict: $('#verdict'), reply: $('#reply'), replyTag: $('#replyTag'),
+    restored: $('#restored'), restoredTag: $('#restoredTag'), receipt: $('#receipt'), receiptNote: $('#receiptNote'),
+    agentsPill: $('#agentsPill'), agentsText: $('#agentsText'), toast: $('#toast'),
+    market: $('#market'), marketSwitch: $('#marketSwitch'), marketHint: $('#marketHint'),
+    reviews: $('#reviews'), reviewList: $('#reviewList'), reviewSum: $('#reviewSum'),
+    verifyBtn: $('#verifyBtn'), verifyLabel: $('#verifyLabel'), verifyTag: $('#verifyTag')
+  };
+
+  const state = { masked: '', tokens: [], values: new Map(), seq: 0, ctl: null, timer: 0, running: false, last: null, parcelAt: null };
+
+  /* ── helpers ── */
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const wait = ms => new Promise(r => setTimeout(r, reduced ? 0 : ms));
+  const bytes = s => new TextEncoder().encode(s).length;
+  const uniq = a => [...new Set(a)];
+
+  function kindOf(token) {
+    const t = token.toUpperCase();
+    if (t.includes('EMAIL')) return 'email';
+    if (t.includes('PHONE')) return 'phone';
+    if (t.includes('NAME') || t.includes('PERSON')) return 'person';
+    if (t.includes('API') || t.includes('KEY') || t.includes('CARD') || t.includes('SECRET')) return 'secret';
+    if (t.includes('ORDER') || t.includes('ACCOUNT') || t.includes('ID')) return 'order';
+    return 'other';
+  }
+  function labelOf(token) {
+    const m = /^\[?([A-Z_]+?)_\d+\]?$/.exec(token);
+    return (m ? m[1] : token).replace(/_/g, ' ').toLowerCase();
+  }
+
+  function splitTokens(text, tokens) {
+    const list = uniq(tokens.filter(Boolean)).sort((a, b) => b.length - a.length);
+    if (!list.length) return [{ text }];
+    const re = new RegExp('(' + list.map(reEsc).join('|') + ')', 'g');
+    const out = []; let last = 0, m;
+    while ((m = re.exec(text))) {
+      if (m.index > last) out.push({ text: text.slice(last, m.index) });
+      out.push({ token: m[0] });
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) out.push({ text: text.slice(last) });
+    return out;
+  }
+
+  function pillHTML(token, pop) {
+    return `<span class="pill k-${kindOf(token)}${pop ? ' pop' : ''}" data-token="${esc(token)}" title="${esc(labelOf(token))} · real value held on your device">${esc(token)}</span>`;
+  }
+  function renderPills(text, tokens, pop) {
+    let i = 0;
+    return splitTokens(text, tokens).map(p => p.token ? pillHTML(p.token, pop && i++ < 40) : esc(p.text)).join('');
+  }
+
+  /* Align original ↔ masked locally to find which span each token replaced.
+     Runs only in this page; the values never leave it. */
+  function align(original, masked, tokens) {
+    const parts = splitTokens(masked, tokens);
+    const ranges = []; const values = new Map();
+    let cursor = 0, pending = [];
+    const settle = end => {
+      if (!pending.length) return;
+      const value = original.slice(cursor, end);
+      if (value.trim()) {
+        ranges.push({ start: cursor, end, token: pending[0] });
+        if (pending.length === 1) values.set(pending[0], value);
+      }
+      pending = [];
+    };
+    for (const p of parts) {
+      if (p.token) { pending.push(p.token); continue; }
+      if (!p.text) continue;
+      const idx = original.indexOf(p.text, cursor);
+      if (idx < 0) return { ranges, values, ok: false };
+      settle(idx);
+      cursor = idx + p.text.length;
+    }
+    settle(original.length);
+    return { ranges, values, ok: true };
+  }
+
+  function privateValues() {
+    return uniq([...state.values.values()].map(v => v.trim()).filter(v => v.length >= 2)).sort((a, b) => b.length - a.length);
+  }
+
+  function scrub(str) {
+    let s = String(str ?? ''), n = 0;
+    for (const v of privateValues()) {
+      const parts = s.split(v);
+      if (parts.length > 1) { n += parts.length - 1; s = parts.join('[withheld]'); }
+    }
+    return { text: s, count: n };
+  }
+  function deepScrub(value, tally) {
+    if (typeof value === 'string') { const r = scrub(value); tally.n += r.count; return r.text; }
+    if (Array.isArray(value)) return value.map(v => deepScrub(v, tally));
+    if (value && typeof value === 'object') {
+      const o = {}; for (const k of Object.keys(value)) o[k] = deepScrub(value[k], tally); return o;
+    }
+    return value;
+  }
+
+  async function sha256(s) {
+    if (!(window.crypto && crypto.subtle)) return null;
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function postJSON(url, body, signal) {
+    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
+    if (!res.ok) {
+      let msg = `${url} returned ${res.status}`;
+      try { const t = await res.text(); if (t) msg += ` — ${t.slice(0, 200)}`; } catch (_) {}
+      throw new Error(msg);
+    }
+    return res.json();
+  }
+
+  function toast(msg) {
+    ui.toast.textContent = msg; ui.toast.classList.add('show');
+    clearTimeout(toast.t); toast.t = setTimeout(() => ui.toast.classList.remove('show'), 1800);
+  }
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; }
+    catch (_) {
+      const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      let ok = false; try { ok = document.execCommand('copy'); } catch (_) {}
+      ta.remove(); return ok;
+    }
+  }
+  const fmtMs = v => { const n = Number(v); return Number.isFinite(n) ? (n < 10 ? n.toFixed(1) : Math.round(n)) + ' ms' : ''; };
+  const shortAddr = a => a.length > 22 ? a.slice(0, 12) + '…' + a.slice(-6) : a;
+
+  /* ── editor ── */
+  function autosize() {
+    ui.input.style.height = 'auto';
+    ui.input.style.height = Math.max(210, ui.input.scrollHeight) + 'px';
+  }
+  function renderBackdrop(text, ranges) {
+    let html = '', last = 0;
+    for (const r of ranges.slice().sort((a, b) => a.start - b.start)) {
+      if (r.start < last) continue;
+      html += esc(text.slice(last, r.start));
+      html += `<mark class="k-${kindOf(r.token)}" data-token="${esc(r.token)}">${esc(text.slice(r.start, r.end))}</mark>`;
+      last = r.end;
+    }
+    ui.backdrop.innerHTML = html + esc(text.slice(last)) + '\n';
+  }
+  function setState(kind, label) { ui.state.className = 'state' + (kind ? ' ' + kind : ''); ui.state.textContent = label; }
+
+  function gateMarket() {
+    const ok = ui.input.value === EXAMPLE;
+    ui.market.disabled = !ok;
+    if (!ok) ui.market.checked = false;
+    ui.marketSwitch.classList.toggle('is-disabled', !ok);
+    ui.marketHint.textContent = ok ? MARKET_ON : MARKET_OFF;
+  }
+
+  function onInput() {
+    autosize();
+    gateMarket();
+    const text = ui.input.value;
+    ui.inCount.textContent = `${text.length} character${text.length === 1 ? '' : 's'}`;
+    renderBackdrop(text, []);
+    clearRun();
+    clearTimeout(state.timer);
+    if (!text.trim()) { clearPreview(); return; }
+    setState('busy', 'Sealing…');
+    ui.masked.classList.add('loading');
+    state.timer = setTimeout(preview, 220);
+  }
+
+  function clearPreview() {
+    if (state.ctl) state.ctl.abort();
+    state.masked = ''; state.tokens = []; state.values = new Map();
+    ui.masked.className = 'masked is-empty'; ui.masked.textContent = 'Type a ticket to see the sealed version.';
+    ui.chips.innerHTML = ''; ui.payload.textContent = ''; ui.hashline.textContent = '';
+    for (const k of ['mTyped', 'mSent', 'mTokens', 'mLeak']) { ui[k].textContent = '—'; ui[k].className = ''; }
+    ui.previewError.hidden = true;
+    setState('', 'Idle');
+  }
+
+  async function preview() {
+    const text = ui.input.value; const seq = ++state.seq;
+    if (state.ctl) state.ctl.abort();
+    state.ctl = new AbortController();
+    try {
+      const data = await postJSON('/preview', { text }, state.ctl.signal);
+      if (seq !== state.seq) return;
+      applySealed(text, data, true);
+      ui.previewError.hidden = true;
+    } catch (e) {
+      if (e.name === 'AbortError' || seq !== state.seq) return;
+      ui.masked.classList.remove('loading');
+      setState('err', 'Offline');
+      ui.previewError.hidden = false;
+      ui.previewError.textContent = `Could not reach the local Parcel broker (${e.message}). Nothing was sent anywhere else.`;
+    }
+  }
+
+  function applySealed(text, data, pop) {
+    const masked = typeof data.masked === 'string' ? data.masked : '';
+    const tokens = Array.isArray(data.tokens) ? data.tokens.map(String) : [];
+    state.masked = masked; state.tokens = tokens;
+
+    const a = align(text, masked, tokens);
+    state.values = a.values;
+    renderBackdrop(text, a.ranges);
+
+    ui.masked.className = 'masked';
+    ui.masked.innerHTML = masked ? renderPills(masked, tokens, pop) : '<span style="color:var(--muted);font-style:italic">Nothing to send.</span>';
+
+    const counts = new Map(); for (const t of tokens) counts.set(t, (counts.get(t) || 0) + 1);
+    ui.chips.innerHTML = [...counts.keys()].map(t => `<span class="chip">${pillHTML(t)}<span>${esc(labelOf(t))}</span></span>`).join('');
+
+    const vals = privateValues();
+    const leaked = vals.filter(v => masked.includes(v)).length;
+    ui.mTyped.textContent = text.length;
+    ui.mSent.textContent = masked.length;
+    ui.mTokens.textContent = uniq(tokens).length;
+    if (a.ok && vals.length) {
+      ui.mLeak.textContent = `${leaked} of ${vals.length}`;
+      ui.mLeak.className = leaked ? 'bad' : 'good';
+    } else { ui.mLeak.textContent = vals.length ? '—' : '0'; ui.mLeak.className = ''; }
+
+    ui.payload.textContent = masked;
+    ui.hashline.textContent = `${bytes(masked)} bytes UTF-8`;
+    sha256(masked).then(h => { if (h && state.masked === masked) ui.hashline.textContent = `${bytes(masked)} bytes UTF-8 · SHA-256 ${h}`; });
+
+    if (!tokens.length) setState('', 'No private values found');
+    else setState('ok', `${uniq(tokens).length} sealed`);
+  }
+
+  /* hover link: pill ↔ highlighted original */
+  function linkHover(e) {
+    const pill = e.target.closest && e.target.closest('.pill');
+    document.querySelectorAll('.lit').forEach(n => n.classList.remove('lit'));
+    if (!pill || e.type === 'mouseout') return;
+    const t = pill.dataset.token;
+    document.querySelectorAll('[data-token]').forEach(n => { if (n.dataset.token === t) n.classList.add('lit'); });
+  }
+
+  /* ── route animation ── */
+  const stopEl = key => document.querySelector(`.stop[data-key="${key}"]`);
+  function parcelXY(key) {
+    const node = $('.node', stopEl(key));
+    const tr = ui.track.getBoundingClientRect(), nr = node.getBoundingClientRect();
+    return [nr.left - tr.left + nr.width / 2 - 22, nr.top - tr.top + nr.height / 2 - 22];
+  }
+  function placeParcel(key) {
+    const [x, y] = parcelXY(key);
+    ui.parcel.style.transition = 'none';
+    ui.parcel.style.transform = `translate(${x}px,${y}px)`;
+    void ui.parcel.offsetWidth;
+    ui.parcel.style.transition = '';
+    ui.parcel.style.opacity = '1';
+    state.parcelAt = key;
+  }
+  function setActive(key) {
+    document.querySelectorAll('.stop.active').forEach(s => s.classList.remove('active'));
+    if (key) stopEl(key).classList.add('active');
+  }
+  async function moveTo(from, to) {
+    stopEl(from).classList.add('passed');
+    const [x, y] = parcelXY(to);
+    ui.parcel.style.transform = `translate(${x}px,${y}px)`;
+    state.parcelAt = to;
+    await wait(720);
+    stopEl(to).classList.add('reached');
+    setActive(to);
+  }
+  function clearRun() {
+    ui.results.hidden = true;
+    state.last = null;
+    resetRoute();
+    placeParcel('device');
+  }
+  function resetRoute() {
+    document.querySelectorAll('.stop').forEach(s => {
+      s.classList.remove('reached', 'passed', 'active', 'blocked', 'skipped');
+      s.querySelectorAll('.detail,.ms').forEach(n => { n.textContent = ''; });
+    });
+    ui.parcel.classList.remove('held');
+    ui.routeMeta.textContent = '';
+    ui.runError.hidden = true;
+  }
+
+  function traceFor(key, trace) {
+    const name = AGENTS[key].toLowerCase();
+    const named = t => String((t && t.name) || '').toLowerCase();
+    return trace.find(t => named(t) === name) || trace.find(t => named(t).includes(key)) || trace[AGENT_KEYS.indexOf(key)] || null;
+  }
+  function fillStop(key, t) {
+    const s = stopEl(key);
+    if (!t) return;
+    if (t.address) setAddr(key, String(t.address));
+    $('.ms', s).textContent = fmtMs(t.ms);
+    $('.detail', s).textContent = t.detail ? String(t.detail) : '';
+  }
+  function setAddr(key, address) {
+    const c = $('.addr', stopEl(key)); if (!c) return;
+    c.textContent = shortAddr(address); c.dataset.full = address; c.title = `${address} · click to copy`;
+  }
+
+  /* ── run ── */
+  async function run() {
+    if (state.running) return;
+    const text = ui.input.value;
+    if (!text.trim()) { ui.input.focus(); toast('Write a ticket first'); return; }
+    const marketplace = ui.market.checked && text === EXAMPLE;
+    state.running = true;
+    ui.runBtn.disabled = true;
+    ui.runLabel.textContent = marketplace ? 'Waiting for marketplace reviews…' : 'Routing through agents…';
+    clearRun();
+    ui.input.readOnly = true;
+    ui.market.disabled = ui.attack.disabled = $('#resetBtn').disabled = true;
+    placeParcel('device');
+    stopEl('device').classList.add('reached'); setActive('device');
+    $('.detail', stopEl('device')).textContent = `${text.length} characters, kept here`;
+
+    let data;
+    try {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), RUN_TIMEOUT_MS);
+      const req = postJSON('/run', { text, attack: ui.attack.checked, marketplace }, ctl.signal)
+        .finally(() => clearTimeout(timer));
+      req.catch(() => {});
+      await wait(STEP_PAUSE);
+      await moveTo('device', 'mask');
+      data = await req;
+    } catch (e) {
+      setActive(null);
+      stopEl(state.parcelAt || 'device').classList.add('blocked');
+      ui.runError.hidden = false;
+      ui.runError.textContent = e.name === 'AbortError'
+        ? `No response within ${RUN_TIMEOUT_MS / 1000} seconds. The run was cancelled on this page.`
+        : `The run did not complete: ${e.message}`;
+      finish();
+      return;
+    }
+
+    const trace = Array.isArray(data.trace) ? data.trace : [];
+    applySealed(text, data, false);
+    fillStop('mask', traceFor('mask', trace));
+    await wait(STEP_PAUSE);
+    await moveTo('mask', 'dispatch');
+    fillStop('dispatch', traceFor('dispatch', trace));
+    await wait(STEP_PAUSE);
+    await moveTo('dispatch', 'guard');
+    fillStop('guard', traceFor('guard', trace));
+
+    const total = trace.reduce((sum, t) => sum + (Number.isFinite(Number(t.ms)) ? Number(t.ms) : 0), 0);
+    ui.routeMeta.textContent = trace.length ? `${trace.length} hops · ${fmtMs(total)} total` : '';
+
+    if (data.blocked) {
+      stopEl('guard').classList.add('blocked');
+      ui.parcel.classList.add('held');
+      stopEl('restore').classList.add('skipped');
+      $('.detail', stopEl('restore')).textContent = 'Nothing restored: reply was held';
+    } else {
+      await wait(STEP_PAUSE);
+      await moveTo('guard', 'restore');
+      $('.detail', stopEl('restore')).textContent = 'Details restored locally';
+      setActive(null);
+    }
+    renderResults(text, data, marketplace);
+    finish();
+  }
+  function finish() {
+    state.running = false;
+    ui.input.readOnly = ui.attack.disabled = $('#resetBtn').disabled = false;
+    gateMarket();
+    ui.runBtn.disabled = false; ui.runLabel.textContent = 'Send parcel through agents';
+  }
+
+  function highlightValues(text) {
+    const vals = privateValues();
+    if (!vals.length) return esc(text);
+    const byValue = new Map(); for (const [tok, v] of state.values) byValue.set(v.trim(), tok);
+    const re = new RegExp('(' + vals.map(reEsc).join('|') + ')', 'g');
+    let html = '', last = 0, m;
+    while ((m = re.exec(text))) {
+      html += esc(text.slice(last, m.index));
+      html += `<mark class="k-${kindOf(byValue.get(m[0]) || '')}">${esc(m[0])}</mark>`;
+      last = m.index + m[0].length;
+    }
+    return html + esc(text.slice(last));
+  }
+
+  function renderReviews(data, requested) {
+    const list = Array.isArray(data.reviews) ? data.reviews : [];
+    ui.reviews.hidden = !requested && !list.length;
+    if (ui.reviews.hidden) return;
+    if (!list.length) {
+      ui.reviewSum.textContent = '';
+      ui.reviewList.innerHTML = '<li class="review v-other"><div><h3>No reviews returned</h3><span class="by">The server sent no marketplace verdicts for this run.</span></div></li>';
+      return;
+    }
+    const counts = new Map();
+    ui.reviewList.innerHTML = list.map(r => {
+      const verdict = String(r.verdict ?? '').trim() || 'unknown';
+      const v = verdict.toLowerCase();
+      counts.set(v, (counts.get(v) || 0) + 1);
+      const cls = VERDICTS.includes(v) ? 'v-' + v : 'v-other';
+      return `<li class="review ${cls}">
+        <div><h3>${esc(r.name || 'Unnamed agent')}</h3><span class="by">by ${esc(r.creator || 'unknown creator')}</span></div>
+        <div class="side"><span class="ms">${esc(fmtMs(r.ms))}</span><span class="vbadge">${esc(verdict)}</span></div>
+        <p class="rdetail">${esc(r.detail || '')}</p>
+      </li>`;
+    }).join('');
+    ui.reviewSum.textContent = [...counts].map(([v, n]) => `${n} ${v}`).join(' · ');
+  }
+
+  function renderResults(text, data, marketplace) {
+    const blocked = !!data.blocked;
+    renderReviews(data, marketplace);
+    ui.verifyTag.hidden = true;
+    ui.verifyBtn.disabled = typeof data.receipt !== 'string' || !data.receipt;
+    const reasons = Array.isArray(data.reasons) ? data.reasons.map(String) : [];
+    const reply = typeof data.reply === 'string' ? data.reply : '';
+    const restored = typeof data.restored === 'string' ? data.restored : '';
+
+    ui.verdict.className = 'verdict ' + (blocked ? 'bad' : 'ok');
+    ui.verdict.innerHTML = `
+      <div class="verdict-icon"><svg aria-hidden="true"><use href="#${blocked ? 'i-stop' : 'i-check'}"/></svg></div>
+      <div>
+        <h2>${blocked ? 'Parcel Guard held the reply' : 'Delivered, checked and restored on your device'}</h2>
+        ${reasons.length ? `<ul>${reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>`
+          : `<p>${blocked ? 'No reason was returned.' : 'Parcel Guard returned no reasons to block this reply.'}</p>`}
+      </div>`;
+
+    ui.reply.className = 'answer' + (blocked ? ' quarantined' : '') + (reply ? '' : ' muted');
+    ui.reply.innerHTML = reply ? renderPills(reply, state.tokens, false) : 'No reply returned.';
+    ui.replyTag.className = 'tag ' + (blocked ? 'bad' : 'neutral');
+    ui.replyTag.textContent = blocked ? 'Quarantined' : 'Tokens only';
+
+    if (blocked || !restored) {
+      ui.restored.className = 'answer muted';
+      ui.restored.textContent = blocked ? 'Not restored. Your details stayed sealed because the reply was held.' : 'No restored text returned.';
+      ui.restoredTag.className = 'tag ' + (blocked ? 'bad' : 'neutral');
+      ui.restoredTag.textContent = blocked ? 'Withheld' : 'Empty';
+    } else {
+      ui.restored.className = 'answer';
+      ui.restored.innerHTML = highlightValues(restored);
+      ui.restoredTag.className = 'tag local'; ui.restoredTag.textContent = 'On this device';
+    }
+
+    const r = scrub(typeof data.receipt === 'string' ? data.receipt : '');
+    ui.receipt.textContent = r.text || 'No receipt returned.';
+    const vals = privateValues().length;
+    ui.receiptNote.textContent = r.count
+      ? `${r.count} private fragment${r.count === 1 ? '' : 's'} replaced with [withheld] before display, copy and export.`
+      : vals ? `Checked against ${vals} private value${vals === 1 ? '' : 's'} from this ticket: none appear in the receipt.` : 'No private values were detected in this ticket.';
+
+    state.last = { data, receipt: r.text, at: new Date().toISOString() };
+    ui.results.hidden = false;
+    if (!reduced) ui.results.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  async function exportJSON() {
+    if (!state.last) return;
+    const d = state.last.data;
+    const tally = { n: 0 };
+    const doc = deepScrub({
+      product: 'Parcel',
+      exported_at: new Date().toISOString(),
+      run_at: state.last.at,
+      blocked: !!d.blocked,
+      reasons: Array.isArray(d.reasons) ? d.reasons : [],
+      tokens: Array.isArray(d.tokens) ? d.tokens : [],
+      trace: (Array.isArray(d.trace) ? d.trace : []).map(t => ({ name: t.name, address: t.address, ms: t.ms })),
+      reviews: (Array.isArray(d.reviews) ? d.reviews : []).map(r => ({ name: r.name, creator: r.creator, ms: r.ms, verdict: r.verdict })),
+      receipt: typeof d.receipt === 'string' ? d.receipt : ''
+    }, tally);
+    doc.privacy = {
+      excluded: ['original_text', 'masked_text', 'restored_text', 'agent_reply'],
+      fragments_withheld: tally.n,
+      note: 'Detection is rule-based; withheld fragments are values Parcel detected in this ticket.'
+    };
+    const blob = new Blob([JSON.stringify(doc, null, 2) + '\n'], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `parcel-receipt-${state.last.at.replace(/[:.]/g, '-')}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast('Receipt exported');
+  }
+
+  async function verifyReceipt() {
+    if (!state.last) return;
+    const showTag = (cls, label) => { ui.verifyTag.className = 'tag ' + cls; ui.verifyTag.textContent = label; ui.verifyTag.hidden = false; };
+    let body;
+    try { body = JSON.parse(state.last.data.receipt); }
+    catch (_) { showTag('warn', 'Receipt is not JSON'); return; }
+    ui.verifyBtn.disabled = true; ui.verifyLabel.textContent = 'Verifying…';
+    try {
+      const res = await postJSON('/verify', body);
+      if (res && res.valid === true) showTag('local', 'Signature valid');
+      else showTag('bad', 'Signature invalid');
+    } catch (e) {
+      showTag('warn', 'Could not verify');
+      toast(e.message);
+    } finally {
+      ui.verifyBtn.disabled = false; ui.verifyLabel.textContent = 'Verify signature';
+    }
+  }
+
+  async function loadAgents() {
+    try {
+      const res = await fetch('/agents');
+      if (!res.ok) throw new Error(res.status);
+      const list = await res.json();
+      const agents = Array.isArray(list) ? list : [];
+      for (const key of AGENT_KEYS) {
+        const a = traceFor(key, agents);
+        if (a && a.address) setAddr(key, String(a.address));
+      }
+      ui.agentsPill.className = 'agents-pill ' + (agents.length ? 'ok' : 'err');
+      ui.agentsText.textContent = agents.length ? `${agents.length} local uAgent${agents.length === 1 ? '' : 's'}` : 'No agents reported';
+    } catch (_) {
+      ui.agentsPill.className = 'agents-pill err';
+      ui.agentsText.textContent = 'Agents unavailable';
+    }
+  }
+
+  /* ── wire up ── */
+  ui.market.addEventListener('change', clearRun);
+  ui.attack.addEventListener('change', clearRun);
+  ui.input.addEventListener('input', onInput);
+  ui.input.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); run(); } });
+  ui.runBtn.addEventListener('click', run);
+  $('#resetBtn').addEventListener('click', () => { ui.input.value = EXAMPLE; onInput(); ui.input.focus(); });
+  document.addEventListener('mouseover', linkHover);
+  document.addEventListener('mouseout', linkHover);
+  document.addEventListener('click', async e => {
+    const c = e.target.closest && e.target.closest('.addr');
+    if (c && c.dataset.full) toast(await copyText(c.dataset.full) ? 'Agent address copied' : 'Copy failed');
+  });
+  $('#copyBtn').addEventListener('click', async () => {
+    if (!state.last) return;
+    toast(await copyText(state.last.receipt) ? 'Receipt copied' : 'Copy failed');
+  });
+  $('#exportBtn').addEventListener('click', exportJSON);
+  ui.verifyBtn.addEventListener('click', verifyReceipt);
+  window.addEventListener('resize', () => { if (state.parcelAt && !state.running) placeParcel(state.parcelAt); autosize(); });
+  if (!/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) $('#kbdHint').textContent = 'Ctrl ↵';
+  if (reduced) { const art = $('.hero-art'); if (art && art.pauseAnimations) art.pauseAnimations(); }
+  $('#origin').textContent = location.origin && location.origin !== 'null' ? location.origin : 'this machine';
+
+  ui.input.value = EXAMPLE;
+  onInput();
+  loadAgents();
+})();
+</script>
+</body>
+</html>
